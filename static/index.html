@@ -1,1 +1,38 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VoltIQ</title>
+<style>
+body{margin:0;background:#0a1322;color:#eef4ff;font:15px "Segoe UI",sans-serif}main{max-width:1100px;margin:auto;padding:24px}
+h1{margin:0}h1 span{color:#35d3e8}.muted{color:#9fb0cc}.box{background:#111d30;border:1px solid #263853;border-radius:14px;padding:18px;margin-top:16px;overflow-x:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}.big{font-size:28px;font-weight:700}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #263853;text-align:left}svg{width:100%;min-width:600px}text{fill:#9fb0cc;font-size:11px}
+</style></head><body><main>
+<h1>Volt<span>IQ</span></h1><div class="muted">AI-powered electricity demand forecasting</div>
+<div class="box" id="status">Loading forecast…</div>
+<div class="grid" id="cards"></div>
+<div class="box"><h3>Next 24 Hours — Demand Forecast (MW)</h3><svg id="chart" viewBox="0 0 1000 300"></svg></div>
+<div class="grid" id="blocks"></div>
+<div class="box"><table><thead><tr><th>Date and hour</th><th>Load (MW)</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="muted">Next refresh in <b id="count">300</b> s</p>
+</main><script>
+const $=id=>document.getElementById(id);let left=300,busy=false;
+const card=(t,v,n='')=>`<div class="box"><div class="muted">${t}</div><div class="big">${v}</div><div class="muted">${n}</div></div>`;
+async function load(){
+ busy=true;
+ try{
+  const r=await fetch('/api/forecast',{cache:'no-store'}),d=await r.json();
+  if(!r.ok)throw Error(d.error);
+  const s=d.summary,m=d.metrics;
+  $('status').textContent=`${d.data_mode} · last reading ${d.last_observation.replace('T',' ')} · updated ${new Date(d.generated_at).toLocaleTimeString()} · one-hour-ahead MAE ${m.mae_mw} MW`;
+  $('cards').innerHTML=card('24-Hour Energy',s.total_mwh+' MWh')+card('Total Energy',s.total_gwh+' GWh')+card('Average Demand',s.average_mw+' MW')+card('Peak Demand',s.peak_mw+' MW');
+  $('blocks').innerHTML=d.sections.map(b=>card(b.name,b.total_mwh+' MWh',`Average ${b.average_mw} MW · Peak ${b.peak_mw} MW`)).join('');
+  $('rows').innerHTML=d.forecast.map(f=>`<tr><td>${f.hour}</td><td>${f.load_mw}</td></tr>`).join('');
+  const v=d.forecast.map(f=>f.load_mw),lo=Math.min(...v)-20,hi=Math.max(...v)+20,x=i=>50+i*40,y=n=>260-(n-lo)/(hi-lo)*240;
+  $('chart').innerHTML=[0,1,2,3,4].map(k=>{const n=lo+(hi-lo)*k/4;return `<path d="M50 ${y(n)}H970" stroke="#263853"/><text x="5" y="${y(n)+4}">${Math.round(n)}</text>`}).join('')
+   +`<polyline fill="none" stroke="#35d3e8" stroke-width="3" points="${v.map((n,i)=>x(i)+','+y(n)).join(' ')}"/>`
+   +d.forecast.map((f,i)=>i%3?'':`<text x="${x(i)-14}" y="285">${f.label}</text>`).join('');
+ }catch(e){$('status').textContent='Could not update forecast: '+e.message}
+ left=300;busy=false;
+}
+setInterval(()=>{if(busy)return;$('count').textContent=--left;if(left<=0)load()},1000);
+load();
+</script></body></html>
 
